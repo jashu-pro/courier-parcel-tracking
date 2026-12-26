@@ -1,0 +1,3 @@
+receiverName,receiverPhone,origin,destination,deliveryAddress,weightKg
+Demo Receiver 1,9000000000,Hyderabad,Bengaluru,Synthetic Address One,2.5
+Demo Receiver 2,9000000001,Hyderabad,Chennai,Synthetic Address Two,1.5
