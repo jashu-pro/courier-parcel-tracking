@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Courier Parcel Tracking</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <button class="brand" id="brandBtn" type="button">
+        <span class="brand-mark">CP</span>
+        <span class="brand-text">CourierTrack</span>
+      </button>
+
+      <nav class="nav" id="mainNav" aria-label="Primary navigation">
+        <button class="nav-btn active" data-view="track" type="button">Track Parcel</button>
+        <button class="nav-btn auth-only hidden" data-view="shipments" data-roles="sender,admin" type="button">Shipments</button>
+        <button class="nav-btn auth-only hidden" data-view="import" data-roles="sender,admin" type="button">CSV Import</button>
+        <button class="nav-btn auth-only hidden" data-view="hubs" data-roles="admin" type="button">Hubs</button>
+        <button class="nav-btn auth-only hidden" data-view="agents" data-roles="admin" type="button">Agents</button>
+        <button class="nav-btn auth-only hidden" data-view="agent-ops" data-roles="delivery_agent" type="button">My Jobs</button>
+      </nav>
+
+      <div class="topbar-right">
+        <span class="health-pill" id="healthPill" title="API & Database status">
+          <span class="dot"></span>
+          <span id="healthText">Checking…</span>
+        </span>
+        <div id="guestActions" class="inline-actions">
+          <button class="btn btn-ghost btn-sm" id="openLoginBtn" type="button">Sign in</button>
+          <button class="btn btn-primary btn-sm" id="openRegisterBtn" type="button">Register</button>
+        </div>
+        <div id="userActions" class="inline-actions hidden">
+          <span class="user-chip" id="userChip"></span>
+          <button class="btn btn-ghost btn-sm" id="logoutBtn" type="button">Sign out</button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- PUBLIC TRACKING VIEW -->
+    <section class="view" id="view-track">
+      <div class="hero">
+        <p class="eyebrow">Live Shipment Lookup</p>
+        <h1>Track your parcel in seconds</h1>
+        <p class="subtitle">Enter a tracking number (starts with <code>CPT-</code>) to view real-time status updates stored in MongoDB.</p>
+        <form id="trackForm" class="track-form" autocomplete="off">
+          <input type="text" id="trackInput" placeholder="e.g. CPT-3F9A1C…" required />
+          <button class="btn btn-primary" type="submit">Track</button>
+        </form>
+      </div>
+
+      <div id="trackResult" class="card hidden"></div>
+    </section>
+
+    <!-- SHIPMENTS VIEW (SENDER / ADMIN) -->
+    <section class="view hidden" id="view-shipments">
+      <div class="page-header">
+        <div>
+          <h2 id="shipmentsTitle">Shipments</h2>
+          <p class="muted" id="shipmentsSubtitle">Search, filter, book, and manage parcels.</p>
+        </div>
+        <button class="btn btn-primary hidden" id="openBookModalBtn" type="button">+ Book Parcel</button>
+      </div>
+
+      <div class="stats-grid" id="shipmentStats"></div>
+
+      <div class="card">
+        <form id="searchForm" class="filter-bar">
+          <input type="text" id="searchQ" placeholder="Tracking # or receiver name" />
+          <select id="searchStatus">
+            <option value="">All statuses</option>
+            <option value="booked">Booked</option>
+            <option value="picked_up">Picked up</option>
+            <option value="in_transit">In transit</option>
+            <option value="reached_hub">Reached hub</option>
+            <option value="at_hub">At hub</option>
+            <option value="picked_up_from_hub">Picked up from hub</option>
+            <option value="out_for_delivery">Out for delivery</option>
+            <option value="delivered">Delivered</option>
+            <option value="failed">Failed</option>
+            <option value="cancelled">Cancelled</option>
+          </select>
+          <input type="text" id="searchOrigin" placeholder="Origin city" />
+          <input type="text" id="searchDest" placeholder="Destination city" />
+          <select id="searchSort">
+            <option value="createdAt:desc">Newest first</option>
+            <option value="createdAt:asc">Oldest first</option>
+            <option value="weightKg:desc">Heaviest first</option>
+            <option value="weightKg:asc">Lightest first</option>
+          </select>
+          <button class="btn btn-secondary" type="submit">Apply</button>
+          <button class="btn btn-ghost" id="resetFiltersBtn" type="button">Reset</button>
+        </form>
+
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Tracking #</th>
+                <th>Receiver</th>
+                <th>Route</th>
+                <th>Current Hub / Agent</th>
+                <th>Status</th>
+                <th>Created</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="shipmentsBody">
+              <tr><td colspan="7" class="empty-cell">No shipments loaded.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="pagination" id="paginationBar">
+          <button class="btn btn-ghost btn-sm" id="prevPageBtn" type="button">← Previous</button>
+          <span class="muted" id="pageInfo">Page 1 of 1</span>
+          <button class="btn btn-ghost btn-sm" id="nextPageBtn" type="button">Next →</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- CSV BULK IMPORT VIEW -->
+    <section class="view hidden" id="view-import">
+      <div class="page-header">
+        <div>
+          <h2>CSV Bulk Import</h2>
+          <p class="muted">Upload up to 5 MB / 5,000 rows to book shipments in batches of 100.</p>
+        </div>
+      </div>
+
+      <div class="two-col">
+        <div class="card" id="importUploadCard">
+          <h3>Upload CSV File</h3>
+          <p class="muted small">Required headers: <code class="wrap-code">receiverName,receiverPhone,origin,destination,deliveryAddress,weightKg</code></p>
+          <div style="margin: 10px 0 12px;">
+            <button class="btn btn-ghost btn-sm" id="downloadSampleCsvBtn" type="button">Download Sample CSV</button>
+          </div>
+          <form id="importForm" class="stack-form">
+            <label class="file-drop">
+              <input type="file" id="csvFileInput" accept=".csv,text/csv" required />
+              <span id="csvFileName">Choose a .csv file</span>
+            </label>
+            <button class="btn btn-primary" type="submit" id="importSubmitBtn">Upload &amp; Import</button>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3>Check Import Job</h3>
+          <p class="muted small">Look up the status and row errors for an existing import job ID.</p>
+          <form id="importLookupForm" class="inline-form">
+            <input type="text" id="importJobIdInput" placeholder="24-char Job ID" required />
+            <button class="btn btn-secondary" type="submit">Lookup</button>
+          </form>
+        </div>
+      </div>
+
+      <div id="importResult" class="card hidden"></div>
+    </section>
+
+    <!-- HUBS VIEW (ADMIN) -->
+    <section class="view hidden" id="view-hubs">
+      <div class="page-header">
+        <div>
+          <h2>Hubs &amp; Handover Control</h2>
+          <p class="muted">Select a hub to monitor parcels currently there, pending final-delivery assignments, and available agents.</p>
+        </div>
+        <button class="btn btn-primary" id="openHubModalBtn" type="button">+ Add Hub</button>
+      </div>
+
+      <div class="card">
+        <h3>Hub Directory</h3>
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Code</th>
+                <th>Name</th>
+                <th>City</th>
+                <th>Address</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="hubsBody">
+              <tr><td colspan="5" class="empty-cell">No hubs loaded.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Hub Operations</h3>
+        <p class="muted small" style="margin-bottom:12px;">Choose a hub to inspect parcels currently held there, pending destination handovers, and eligible agents.</p>
+        <div id="hubSelectorTabs" class="hub-tabs"></div>
+        <div id="hubOverviewContent"><p class="muted small">Select a hub above to view its live status.</p></div>
+      </div>
+    </section>
+
+    <!-- AGENTS VIEW (ADMIN) -->
+    <section class="view hidden" id="view-agents">
+      <div class="page-header">
+        <div>
+          <h2>Delivery Agents</h2>
+          <p class="muted">Add delivery agents, assign them to active hubs, and monitor active workload.</p>
+        </div>
+        <button class="btn btn-primary" id="openAgentModalBtn" type="button">+ Add Agent</button>
+      </div>
+
+      <div class="card">
+        <div class="table-wrap">
+          <table class="table">
+            <thead>
+              <tr>
+                <th>Name</th>
+                <th>Email</th>
+                <th>Phone</th>
+                <th>Hub</th>
+                <th>Workload</th>
+                <th>Status</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="agentsBody">
+              <tr><td colspan="7" class="empty-cell">No agents loaded.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- DELIVERY AGENT PORTAL -->
+    <section class="view hidden" id="view-agent-ops">
+      <div class="page-header">
+        <div>
+          <h2>My Delivery Jobs</h2>
+          <p class="muted" id="agentPortalSubtitle">Active pickup and final-delivery assignments assigned personally to you.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="page-header" style="margin-bottom:12px;">
+          <h3 style="margin:0;">Pickup Jobs</h3>
+          <span class="badge badge-pickup" id="pickupCountBadge">0 active</span>
+        </div>
+        <div id="pickupJobsList" class="job-list">
+          <p class="muted small">No active pickup jobs assigned.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="page-header" style="margin-bottom:12px;">
+          <h3 style="margin:0;">Final-Delivery Jobs</h3>
+          <span class="badge badge-final_delivery" id="finalCountBadge">0 active</span>
+        </div>
+        <div id="finalJobsList" class="job-list">
+          <p class="muted small">No active final-delivery jobs assigned.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- AUTH MODAL -->
+  <div class="modal-backdrop hidden" id="authModal" role="dialog" aria-modal="true" aria-labelledby="authModalTitle">
+    <div class="modal modal-sm">
+      <div class="modal-header">
+        <h3 id="authModalTitle">Sign in</h3>
+        <button class="icon-btn" data-close="authModal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div class="tabs">
+        <button class="tab active" id="tabLogin" type="button">Sign in</button>
+        <button class="tab" id="tabRegister" type="button">Register (Sender)</button>
+      </div>
+      <form id="loginForm" class="stack-form">
+        <label>Email
+          <input type="email" id="loginEmail" required placeholder="you@example.com" />
+        </label>
+        <label>Password
+          <input type="password" id="loginPassword" required minlength="8" placeholder="Minimum 8 characters" />
+        </label>
+        <button class="btn btn-primary" type="submit">Sign in</button>
+      </form>
+      <form id="registerForm" class="stack-form hidden">
+        <label>Full name
+          <input type="text" id="regName" required minlength="2" maxlength="100" placeholder="Jane Doe" />
+        </label>
+        <label>Email
+          <input type="email" id="regEmail" required placeholder="jane@example.com" />
+        </label>
+        <label>Password
+          <input type="password" id="regPassword" required minlength="8" placeholder="Minimum 8 characters" />
+        </label>
+        <button class="btn btn-primary" type="submit">Create Sender Account</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- BOOK / EDIT SHIPMENT MODAL -->
+  <div class="modal-backdrop hidden" id="shipmentFormModal" role="dialog" aria-modal="true" aria-labelledby="shipmentFormTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="shipmentFormTitle">Book New Parcel</h3>
+        <button class="icon-btn" data-close="shipmentFormModal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="shipmentForm" class="stack-form">
+        <input type="hidden" id="editShipmentId" />
+        <div class="form-row">
+          <label>Receiver Name
+            <input type="text" id="shReceiverName" required minlength="2" maxlength="100" />
+          </label>
+          <label>Receiver Phone
+            <input type="tel" id="shReceiverPhone" required pattern="^\+?[0-9]{7,15}$" placeholder="+919876543210" />
+          </label>
+        </div>
+        <div class="form-row">
+          <label>Origin City
+            <input type="text" id="shOrigin" required minlength="2" maxlength="100" />
+          </label>
+          <label>Destination City
+            <input type="text" id="shDestination" required minlength="2" maxlength="100" />
+          </label>
+        </div>
+        <label>Delivery Address
+          <textarea id="shAddress" rows="2" required minlength="5" maxlength="500"></textarea>
+        </label>
+        <label>Weight (kg)
+          <input type="number" id="shWeight" required step="0.01" min="0.01" max="1000" />
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" data-close="shipmentFormModal" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit" id="shipmentFormSubmit">Book Parcel</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- SHIPMENT DETAIL MODAL -->
+  <div class="modal-backdrop hidden" id="detailModal" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+    <div class="modal modal-lg">
+      <div class="modal-header">
+        <h3 id="detailModalTitle">Shipment Details</h3>
+        <button class="icon-btn" data-close="detailModal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <div id="detailModalBody"></div>
+    </div>
+  </div>
+
+  <!-- HUB MODAL -->
+  <div class="modal-backdrop hidden" id="hubModal" role="dialog" aria-modal="true" aria-labelledby="hubModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="hubModalTitle">Add Hub</h3>
+        <button class="icon-btn" data-close="hubModal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="hubForm" class="stack-form">
+        <input type="hidden" id="editHubId" />
+        <div class="form-row">
+          <label>Code
+            <input type="text" id="hubCode" required minlength="2" maxlength="20" placeholder="HYD-01" />
+          </label>
+          <label>City
+            <input type="text" id="hubCity" required minlength="2" maxlength="100" placeholder="Hyderabad" />
+          </label>
+        </div>
+        <label>Name
+          <input type="text" id="hubName" required minlength="2" maxlength="100" placeholder="Hyderabad Central Hub" />
+        </label>
+        <label>Address
+          <textarea id="hubAddress" rows="2" required minlength="5" maxlength="500"></textarea>
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" data-close="hubModal" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Hub</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- AGENT MODAL -->
+  <div class="modal-backdrop hidden" id="agentModal" role="dialog" aria-modal="true" aria-labelledby="agentModalTitle">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="agentModalTitle">Add Delivery Agent</h3>
+        <button class="icon-btn" data-close="agentModal" type="button" aria-label="Close">&times;</button>
+      </div>
+      <form id="agentForm" class="stack-form">
+        <input type="hidden" id="editAgentId" />
+        <div id="agentCreateOnly">
+          <label>Full Name
+            <input type="text" id="agentName" minlength="2" maxlength="100" />
+          </label>
+          <div class="form-row">
+            <label>Email
+              <input type="email" id="agentEmail" />
+            </label>
+            <label>Password
+              <input type="password" id="agentPassword" minlength="8" placeholder="Min 8 chars" />
+            </label>
+          </div>
+        </div>
+        <div class="form-row">
+          <label>Phone
+            <input type="tel" id="agentPhone" required pattern="^\+?[0-9]{7,15}$" placeholder="+919876543210" />
+          </label>
+          <label>Assigned Hub
+            <select id="agentHub" required></select>
+          </label>
+        </div>
+        <label id="agentActiveWrap" class="checkbox-label hidden">
+          <input type="checkbox" id="agentActive" checked />
+          Active agent
+        </label>
+        <div class="modal-actions">
+          <button class="btn btn-ghost" data-close="agentModal" type="button">Cancel</button>
+          <button class="btn btn-primary" type="submit">Save Agent</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="toast-container" aria-live="polite"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -3,7 +3,18 @@ const Shipment = require('../models/Shipment');
 
 const querySchema=z.object({
   q:z.string().trim().max(100).optional(),
-  status:z.enum(['booked','in_transit','at_hub','out_for_delivery','delivered','cancelled','failed']).optional(),
+  status:z.enum([
+    'booked',
+    'picked_up',
+    'in_transit',
+    'reached_hub',
+    'at_hub',
+    'picked_up_from_hub',
+    'out_for_delivery',
+    'delivered',
+    'cancelled',
+    'failed'
+  ]).optional(),
   origin:z.string().trim().max(100).optional(),
   destination:z.string().trim().max(100).optional(),
   from:z.string().datetime().optional(),
@@ -30,7 +41,20 @@ exports.list=async(req,res,next)=>{
     if(from||to)filter.createdAt={...(from?{$gte:new Date(from)}:{}),...(to?{$lte:new Date(to)}:{})};
     const direction=order==='asc'?1:-1;
     const [items,total]=await Promise.all([
-      Shipment.find(filter).sort({[sort]:direction,_id:direction}).skip((page-1)*limit).limit(limit),
+      Shipment.find(filter)
+        .sort({[sort]:direction,_id:direction})
+        .skip((page-1)*limit)
+        .limit(limit)
+        .populate('currentHub','code name city')
+        .populate('destinationHub','code name city')
+        .populate({
+          path:'assignedAgent',
+          select:'phone hub user',
+          populate:[
+            {path:'user',select:'name email'},
+            {path:'hub',select:'code name city'}
+          ]
+        }),
       Shipment.countDocuments(filter)
     ]);
     res.json({items,total,page,limit,totalPages:Math.ceil(total/limit)});

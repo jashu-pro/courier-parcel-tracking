@@ -1,5 +1,6 @@
 require('dotenv').config();
 const express = require('express');
+const path = require('path');
 const mongoose = require('mongoose');
 const helmet = require('helmet');
 const { rateLimit } = require('express-rate-limit');
@@ -27,6 +28,8 @@ app.use(audit);
 app.use(rateLimit({windowMs:60*1000,limit:300,standardHeaders:true,legacyHeaders:false}));
 app.use('/api/v1/auth',rateLimit({windowMs:15*60*1000,limit:60,standardHeaders:true,legacyHeaders:false}));
 app.use(express.json({ limit: '100kb' }));
+app.use('/uploads', (req, res) => res.status(404).json({ message: 'Not found' }));
+app.use(express.static(path.join(__dirname, 'public')));
 
 app.get('/api/v1/health', (req, res) => {
   const connected = mongoose.connection.readyState === 1;
@@ -52,7 +55,8 @@ app.use((err, req, res, next) => {
 async function start() {
   try {
     if (!process.env.JWT_SECRET) throw new Error('JWT_SECRET missing');
-    await mongoose.connect(process.env.MONGODB_URI, { dbName: 'courier_tracking_db' });
+    const dbName = process.env.MONGODB_DB_NAME || 'courier_tracking_db';
+    await mongoose.connect(process.env.MONGODB_URI, { dbName });
     await User.init();
     await Shipment.init();
     await Hub.init();
@@ -64,7 +68,7 @@ async function start() {
     console.log('MongoDB connected successfully');
     app.listen(PORT, () => console.log(`Server running at http://localhost:${PORT}`));
   } catch (err) {
-    console.error('Startup failed:', err.name);
+    console.error('Startup failed:', err.name, err.message);
     process.exit(1);
   }
 }

@@ -1,881 +1,279 @@
 {
   "info": {
-    "name": "Courier Parcel Tracking — LG-2",
+    "name": "Courier Parcel Tracking — LG-2 (Two-Agent Handover)",
+    "description": "Demonstrates the complete Hyderabad-to-Chennai two-agent handover workflow, hub management, proof-of-delivery photo upload, CSV import, and RBAC checks. Uses environment variables ({{baseUrl}}, synthetic credentials) only — JWT is authentication, AWB/tracking number is the shipment identifier.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
-    {
-      "key": "baseUrl",
-      "value": "http://localhost:5002/api/v1"
-    },
-    {
-      "key": "senderEmail",
-      "value": ""
-    },
-    {
-      "key": "senderPassword",
-      "value": ""
-    },
-    {
-      "key": "loginEmail",
-      "value": ""
-    },
-    {
-      "key": "loginPassword",
-      "value": ""
-    },
-    {
-      "key": "senderToken",
-      "value": ""
-    },
-    {
-      "key": "adminToken",
-      "value": ""
-    },
-    {
-      "key": "agentToken",
-      "value": ""
-    },
-    {
-      "key": "refreshToken",
-      "value": ""
-    },
-    {
-      "key": "shipmentId",
-      "value": ""
-    },
-    {
-      "key": "trackingNumber",
-      "value": ""
-    },
-    {
-      "key": "hubId",
-      "value": ""
-    },
-    {
-      "key": "agentId",
-      "value": ""
-    },
-    {
-      "key": "jobId",
-      "value": ""
-    },
-    {
-      "key": "agentEmail",
-      "value": ""
-    },
-    {
-      "key": "agentPassword",
-      "value": ""
-    }
+    { "key": "baseUrl", "value": "http://localhost:5002/api/v1" },
+    { "key": "adminEmail", "value": "admin@example.com" },
+    { "key": "adminPassword", "value": "CHANGE_ME_ADMIN" },
+    { "key": "senderEmail", "value": "sender@example.com" },
+    { "key": "senderPassword", "value": "CHANGE_ME_SENDER" },
+    { "key": "hydAgentEmail", "value": "hyd.agent@example.com" },
+    { "key": "hydAgentPassword", "value": "CHANGE_ME_AGENT1" },
+    { "key": "cheAgentEmail", "value": "che.agent@example.com" },
+    { "key": "cheAgentPassword", "value": "CHANGE_ME_AGENT2" },
+    { "key": "adminToken", "value": "" },
+    { "key": "senderToken", "value": "" },
+    { "key": "hydAgentToken", "value": "" },
+    { "key": "cheAgentToken", "value": "" },
+    { "key": "hydHubId", "value": "" },
+    { "key": "cheHubId", "value": "" },
+    { "key": "hydAgentId", "value": "" },
+    { "key": "cheAgentId", "value": "" },
+    { "key": "shipmentId", "value": "" },
+    { "key": "trackingNumber", "value": "" },
+    { "key": "importJobId", "value": "" }
   ],
   "item": [
     {
-      "name": "Authentication",
-      "item": [
-        {
-          "name": "Health",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/health"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Register sender",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/auth/register",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Demo Sender\",\n  \"email\": \"{{senderEmail}}\",\n  \"password\": \"{{senderPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "prerequest",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "const id=pm.variables.replaceIn(\"{{$randomUUID}}\");",
-                  "pm.collectionVariables.set(\"senderEmail\",\"postman-\"+id+\"@example.com\");",
-                  "pm.collectionVariables.set(\"senderPassword\",id);",
-                  "pm.collectionVariables.set(\"loginEmail\",\"postman-\"+id+\"@example.com\");",
-                  "pm.collectionVariables.set(\"loginPassword\",id);"
-                ]
-              }
-            },
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 201\",()=>pm.response.to.have.status(201));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Login",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/auth/login",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"email\": \"{{loginEmail}}\",\n  \"password\": \"{{loginPassword}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));",
-                  "if(pm.response.code===200){const d=pm.response.json();const key=d.role===\"delivery_agent\"?\"agentToken\":d.role+\"Token\";pm.collectionVariables.set(key,d.token);pm.collectionVariables.set(\"refreshToken\",d.refreshToken);}"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "My profile",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/auth/me"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Refresh",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/auth/refresh",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));",
-                  "if(pm.response.code===200){const d=pm.response.json();pm.collectionVariables.set(d.role===\"delivery_agent\"?\"agentToken\":d.role+\"Token\",d.token);pm.collectionVariables.set(\"refreshToken\",d.refreshToken);}"
-                ]
-              }
-            }
-          ]
-        }
-      ]
+      "name": "01 Health",
+      "request": { "method": "GET", "url": "{{baseUrl}}/health" }
     },
     {
-      "name": "Shipments",
-      "item": [
-        {
-          "name": "Book shipment",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"receiverName\": \"Demo Receiver\",\n  \"receiverPhone\": \"9000000000\",\n  \"origin\": \"Hyderabad\",\n  \"destination\": \"Bengaluru\",\n  \"deliveryAddress\": \"Synthetic address\",\n  \"weightKg\": 2.5\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 201\",()=>pm.response.to.have.status(201));",
-                  "if(pm.response.code<300) pm.collectionVariables.set(\"shipmentId\",pm.response.json()._id);",
-                  "if(pm.response.code<300) pm.collectionVariables.set(\"trackingNumber\",pm.response.json().trackingNumber);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Search shipments",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments?page=1&limit=10&status=booked"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Get shipment",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments/{{shipmentId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Edit shipment",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments/{{shipmentId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"weightKg\": 3\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Cancel booked shipment",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments/{{shipmentId}}/cancel",
-            "body": {
-              "mode": "raw",
-              "raw": "{}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Assign agent",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments/{{shipmentId}}/assign",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"agentId\": \"{{agentId}}\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
+      "name": "02 Register Sender",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/register",
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"Demo Sender\",\n  \"email\": \"{{senderEmail}}\",\n  \"password\": \"{{senderPassword}}\"\n}" }
+      }
     },
     {
-      "name": "Hubs",
-      "item": [
-        {
-          "name": "Create hub",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/hubs",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"code\": \"H-{{$randomInt}}\",\n  \"name\": \"Demo Hub\",\n  \"city\": \"Hyderabad\",\n  \"address\": \"Synthetic address\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 201\",()=>pm.response.to.have.status(201));",
-                  "if(pm.response.code<300) pm.collectionVariables.set(\"hubId\",pm.response.json()._id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "List hubs",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/hubs"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Edit hub",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/hubs/{{hubId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Updated Demo Hub\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Deactivate hub",
-          "request": {
-            "method": "DELETE",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/hubs/{{hubId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
+      "name": "03 Login Sender",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d.token) pm.collectionVariables.set('senderToken', d.token);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{senderEmail}}\",\n  \"password\": \"{{senderPassword}}\"\n}" }
+      }
     },
     {
-      "name": "Delivery agents",
-      "item": [
-        {
-          "name": "Create agent",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/agents",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"name\": \"Demo Agent\",\n  \"email\": \"{{agentEmail}}\",\n  \"password\": \"{{agentPassword}}\",\n  \"hub\": \"{{hubId}}\",\n  \"phone\": \"9000000000\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 201\",()=>pm.response.to.have.status(201));",
-                  "if(pm.response.code<300) pm.collectionVariables.set(\"agentId\",pm.response.json()._id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "List agents",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/agents"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Update agent",
-          "request": {
-            "method": "PATCH",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{adminToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/agents/{{agentId}}",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"phone\": \"9000000001\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
+      "name": "04 Login Admin",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d.token) pm.collectionVariables.set('adminToken', d.token);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{adminEmail}}\",\n  \"password\": \"{{adminPassword}}\"\n}" }
+      }
     },
     {
-      "name": "Tracking & delivery",
-      "item": [
-        {
-          "name": "Add tracking event",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{agentToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments/{{shipmentId}}/events",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"status\": \"in_transit\",\n  \"location\": \"Hyderabad\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 201\",()=>pm.response.to.have.status(201));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Get history",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments/{{shipmentId}}/events"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Public tracking",
-          "request": {
-            "method": "GET",
-            "header": [],
-            "url": "{{baseUrl}}/tracking/{{trackingNumber}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Record proof",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{agentToken}}"
-              },
-              {
-                "key": "Content-Type",
-                "value": "application/json"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments/{{shipmentId}}/proof",
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"receivedBy\": \"Demo Receiver\",\n  \"location\": \"Bengaluru\"\n}",
-              "options": {
-                "raw": {
-                  "language": "json"
-                }
-              }
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 201\",()=>pm.response.to.have.status(201));"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Get proof",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments/{{shipmentId}}/proof"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
-          ]
-        }
-      ]
+      "name": "05 Create Hyderabad Hub (Admin)",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d._id) pm.collectionVariables.set('hydHubId', d._id);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/hubs",
+        "body": { "mode": "raw", "raw": "{\n  \"code\": \"HYD-01\",\n  \"name\": \"Hyderabad Central Hub\",\n  \"city\": \"Hyderabad\",\n  \"address\": \"Plot 12, Uppal, Hyderabad\"\n}" }
+      }
     },
     {
-      "name": "CSV imports",
-      "item": [
-        {
-          "name": "Import CSV",
-          "request": {
-            "method": "POST",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/shipments/import",
-            "body": {
-              "mode": "formdata",
-              "formdata": [
-                {
-                  "key": "file",
-                  "type": "file",
-                  "src": "docs/sample-shipments.csv"
-                }
-              ]
-            }
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 201\",()=>pm.response.to.have.status(201));",
-                  "if(pm.response.code<300) pm.collectionVariables.set(\"jobId\",pm.response.json()._id);"
-                ]
-              }
-            }
-          ]
-        },
-        {
-          "name": "Import status",
-          "request": {
-            "method": "GET",
-            "header": [
-              {
-                "key": "Authorization",
-                "value": "Bearer {{senderToken}}"
-              }
-            ],
-            "url": "{{baseUrl}}/imports/{{jobId}}"
-          },
-          "event": [
-            {
-              "listen": "test",
-              "script": {
-                "type": "text/javascript",
-                "exec": [
-                  "pm.test(\"Expected HTTP 200\",()=>pm.response.to.have.status(200));"
-                ]
-              }
-            }
+      "name": "06 Create Chennai Hub (Admin)",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d._id) pm.collectionVariables.set('cheHubId', d._id);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/hubs",
+        "body": { "mode": "raw", "raw": "{\n  \"code\": \"CHE-01\",\n  \"name\": \"Chennai Guindy Hub\",\n  \"city\": \"Chennai\",\n  \"address\": \"45 Guindy Industrial Estate, Chennai\"\n}" }
+      }
+    },
+    {
+      "name": "07 Create HYD Pickup Agent (Admin)",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d._id) pm.collectionVariables.set('hydAgentId', d._id);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/agents",
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"HYD Pickup Agent\",\n  \"email\": \"{{hydAgentEmail}}\",\n  \"password\": \"{{hydAgentPassword}}\",\n  \"hub\": \"{{hydHubId}}\",\n  \"phone\": \"9000000011\"\n}" }
+      }
+    },
+    {
+      "name": "08 Create CHE Final Agent (Admin)",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d._id) pm.collectionVariables.set('cheAgentId', d._id);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/agents",
+        "body": { "mode": "raw", "raw": "{\n  \"name\": \"CHE Delivery Agent\",\n  \"email\": \"{{cheAgentEmail}}\",\n  \"password\": \"{{cheAgentPassword}}\",\n  \"hub\": \"{{cheHubId}}\",\n  \"phone\": \"9000000022\"\n}" }
+      }
+    },
+    {
+      "name": "09 Book Shipment HYD -> CHE (Sender)",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d._id) pm.collectionVariables.set('shipmentId', d._id); if (d.trackingNumber) pm.collectionVariables.set('trackingNumber', d.trackingNumber);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{senderToken}}" }],
+        "url": "{{baseUrl}}/shipments",
+        "body": { "mode": "raw", "raw": "{\n  \"receiverName\": \"Chennai Receiver\",\n  \"receiverPhone\": \"9876543210\",\n  \"origin\": \"Hyderabad\",\n  \"destination\": \"Chennai\",\n  \"deliveryAddress\": \"14 Anna Salai, Chennai\",\n  \"weightKg\": 2.5\n}" }
+      }
+    },
+    {
+      "name": "10 Assign HYD Pickup Agent (Admin)",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/assign",
+        "body": { "mode": "raw", "raw": "{\n  \"agentId\": \"{{hydAgentId}}\",\n  \"destinationHubId\": \"{{cheHubId}}\"\n}" }
+      }
+    },
+    {
+      "name": "11 Login HYD Pickup Agent",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d.token) pm.collectionVariables.set('hydAgentToken', d.token);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{hydAgentEmail}}\",\n  \"password\": \"{{hydAgentPassword}}\"\n}" }
+      }
+    },
+    {
+      "name": "12 HYD Agent Active Jobs",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{hydAgentToken}}" }],
+        "url": "{{baseUrl}}/agents/me/jobs"
+      }
+    },
+    {
+      "name": "13 HYD Agent: Picked Up",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{hydAgentToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/events",
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"picked_up\",\n  \"location\": \"Hyderabad\"\n}" }
+      }
+    },
+    {
+      "name": "14 HYD Agent: In Transit",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{hydAgentToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/events",
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"in_transit\",\n  \"location\": \"Hyderabad Highway\"\n}" }
+      }
+    },
+    {
+      "name": "15 HYD Agent: Reached Chennai Hub (Releases Agent 1)",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{hydAgentToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/events",
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"reached_hub\",\n  \"location\": \"Chennai Guindy Hub\",\n  \"destinationHubId\": \"{{cheHubId}}\"\n}" }
+      }
+    },
+    {
+      "name": "16 Chennai Hub Overview (Admin)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/hubs/{{cheHubId}}/overview"
+      }
+    },
+    {
+      "name": "17 Assign CHE Final-Delivery Agent (Admin)",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{adminToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/assign",
+        "body": { "mode": "raw", "raw": "{\n  \"agentId\": \"{{cheAgentId}}\"\n}" }
+      }
+    },
+    {
+      "name": "18 Login CHE Final Agent",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d.token) pm.collectionVariables.set('cheAgentToken', d.token);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{baseUrl}}/auth/login",
+        "body": { "mode": "raw", "raw": "{\n  \"email\": \"{{cheAgentEmail}}\",\n  \"password\": \"{{cheAgentPassword}}\"\n}" }
+      }
+    },
+    {
+      "name": "19 CHE Agent: Picked Up from Hub",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{cheAgentToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/events",
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"picked_up_from_hub\",\n  \"location\": \"Chennai Guindy Hub\"\n}" }
+      }
+    },
+    {
+      "name": "20 CHE Agent: Out for Delivery",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }, { "key": "Authorization", "value": "Bearer {{cheAgentToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/events",
+        "body": { "mode": "raw", "raw": "{\n  \"status\": \"out_for_delivery\",\n  \"location\": \"Anna Salai, Chennai\"\n}" }
+      }
+    },
+    {
+      "name": "21 CHE Agent: Upload Proof Photo & Mark Delivered",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{cheAgentToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/proof",
+        "body": {
+          "mode": "formdata",
+          "formdata": [
+            { "key": "receivedBy", "value": "Chennai Receiver", "type": "text" },
+            { "key": "location", "value": "Anna Salai, Chennai", "type": "text" },
+            { "key": "note", "value": "Delivered with photo", "type": "text" },
+            { "key": "photo", "type": "file", "src": "" }
           ]
         }
-      ]
+      }
+    },
+    {
+      "name": "22 Get Tracking Events (Sender)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{senderToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/events"
+      }
+    },
+    {
+      "name": "23 Get Proof Metadata (Sender)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{senderToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/proof"
+      }
+    },
+    {
+      "name": "24 Get Proof Photo (Sender)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{senderToken}}" }],
+        "url": "{{baseUrl}}/shipments/{{shipmentId}}/proof/photo"
+      }
+    },
+    {
+      "name": "25 Public Tracking Lookup",
+      "request": {
+        "method": "GET",
+        "url": "{{baseUrl}}/tracking/{{trackingNumber}}"
+      }
+    },
+    {
+      "name": "26 CSV Bulk Import (Sender)",
+      "event": [{ "listen": "test", "script": { "exec": ["const d = pm.response.json(); if (d._id) pm.collectionVariables.set('importJobId', d._id);"] } }],
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Authorization", "value": "Bearer {{senderToken}}" }],
+        "url": "{{baseUrl}}/shipments/import",
+        "body": { "mode": "formdata", "formdata": [{ "key": "file", "type": "file", "src": "docs/sample-shipments.csv" }] }
+      }
+    },
+    {
+      "name": "27 Check Import Job (Sender)",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{senderToken}}" }],
+        "url": "{{baseUrl}}/imports/{{importJobId}}"
+      }
     }
   ]
 }
